@@ -1,8 +1,9 @@
 {
   "ok": true,
   "codigo": "9TWKVW",
+  "checkout_url": "https://pay.cakto.com.br/377ssg9_1482486",
   "produto": "Recado do Papai Noel",
-  "preco": 490,
+  "preco": 500,
   "preco_original": 990,
   "pedir_cpf": false,
   "pix_expira_min": 30,
@@ -14,7 +15,7 @@
       "codigo": "SKCUZ9",
       "titulo": "Vídeo para a 2ª criança",
       "descricao": "Mais uma criança no mesmo link, com o nome dela.",
-      "preco": 290,
+      "preco": 790,
       "preco_original": 0,
       "imagem": "https://mundocentral.online/media/recado/banner/checkout.jpg"
     },
@@ -23,7 +24,7 @@
       "codigo": "S9FA32",
       "titulo": "Vídeo para a 3ª criança",
       "descricao": "Mais uma criança no mesmo link, com o nome dela.",
-      "preco": 290,
+      "preco": 500,
       "preco_original": 0,
       "imagem": "https://mundocentral.online/media/recado/banner/checkout.jpg"
     },

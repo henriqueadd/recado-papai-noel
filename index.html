@@ -144,7 +144,7 @@ p{margin:0 0 14px}
           <li><b>Bônus:</b> Certificado Oficial de Criança Bem-Comportada</li>
         </ul>
         <p class="preco-de">Custa menos que um brinquedo que vai parar no armário em janeiro. <s>R$ 29,90</s></p>
-        <p class="preco"><small>a partir de</small> R$ 4,90</p>
+        <p class="preco"><small>a partir de</small> R$ 5,00</p>
         <p class="preco-sub">Pagamento único no Pix</p>
         <a class="btn tw-cta" id="cta-oferta" href="quiz/">Criar o recado da minha criança</a>
         <p class="mini">Você vê a prévia grátis antes de pagar</p>
@@ -168,14 +168,14 @@ p{margin:0 0 14px}
       <h2>A fase da magia passa rápido. A lembrança fica.</h2>
       <p>Um dia a sua criança vai descobrir o segredo do Papai Noel. Mas vai guardar para sempre o Natal em que ele falou o nome dela.</p>
       <p class="ital">Com carinho, do Polo Norte.</p>
-      <a class="btn tw-cta" id="cta-fim" href="quiz/">Criar o recado por R$ 4,90</a>
+      <a class="btn tw-cta" id="cta-fim" href="quiz/">Criar o recado por R$ 5,00</a>
       <p class="mini">Leva 2 minutinhos · Garantia de 7 dias</p>
     </div>
   </section>
   <p class="rodape">Recado do Papai Noel · Correio do Polo Norte<br><span style="font-size:12px">Vídeo de personagem, feito com tecnologia, incluindo inteligência artificial · Mundo Central · <a href="https://recado.mundocentral.online/termos" style="color:inherit">Termos de uso</a> · <a href="https://recado.mundocentral.online/privacidade" style="color:inherit">Privacidade</a> · <a href="mailto:contato@mundocentral.online" style="color:inherit">Contato</a></span></p>
 </main>
 
-<div class="fixa" id="fixa"><div class="w"><a class="btn tw-cta" id="cta-fixo" href="quiz/">Criar o recado por R$ 4,90</a></div></div>
+<div class="fixa" id="fixa"><div class="w"><a class="btn tw-cta" id="cta-fixo" href="quiz/">Criar o recado por R$ 5,00</a></div></div>
 
 <script>(function(){var v=document.getElementById("vsl"),o=document.getElementById("ouvir"),m=document.getElementById("mudo");v.muted=true;v.defaultMuted=true;v.setAttribute("muted","");var completo=false;function previa(){if(completo||v.dataset.ok)return;v.dataset.ok="1";v.muted=true;v.loop=true;v.src=v.getAttribute("data-previa");v.load();var p=v.play();if(p&&p.catch)p.catch(function(){})}if("IntersectionObserver"in window)new IntersectionObserver(function(e){if(e[0].isIntersecting){previa();if(!completo||!v.ended)v.play().catch(function(){})}else v.pause()},{threshold:.3}).observe(v);else previa();function destrava(){if(completo)return;previa();var p=v.paused?v.play():null;(p&&p.then?p:Promise.resolve()).then(function(){["touchstart","touchend","scroll","click"].forEach(function(ev){removeEventListener(ev,destrava,true)})}).catch(function(){})}["touchstart","touchend","scroll","click"].forEach(function(ev){addEventListener(ev,destrava,{capture:true,passive:true})});o.addEventListener("click",function(){completo=true;v.loop=false;v.muted=false;v.preload="auto";v.src=v.getAttribute("data-src");v.load();var p=v.play();if(p&&p.catch)p.catch(function(){});o.style.display="none";m.style.display="none"});v.addEventListener("ended",function(){if(!completo)return;completo=false;delete v.dataset.ok;previa();o.style.display="";m.style.display=""});var f=document.getElementById("fixa"),topo=document.getElementById("cta-topo");if("IntersectionObserver"in window)new IntersectionObserver(function(e){f.classList.toggle("on",!e[0].isIntersecting&&e[0].boundingClientRect.top<0)}).observe(topo);var reduz=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;document.querySelectorAll("canvas.neve").forEach(function(cv){var g=cv.getContext("2d"),fl=[],vis=false,ult=0,dpr=Math.min(2,window.devicePixelRatio||1);function medir(){var r=cv.parentNode.getBoundingClientRect();cv.width=r.width*dpr;cv.height=r.height*dpr;var n=Math.round(r.width*r.height/9e3);fl=[];for(var i=0;i<n;i++)fl.push({x:Math.random()*cv.width,y:Math.random()*cv.height,r:(.8+Math.random()*2.6)*dpr,v:(14+Math.random()*32)*dpr,f:Math.random()*6,a:.45+Math.random()*.5})}function quadro(t){if(!vis)return;var dt=ult?Math.min(.05,(t-ult)/1e3):0;ult=t;g.clearRect(0,0,cv.width,cv.height);for(var i=0;i<fl.length;i++){var p=fl[i];p.y+=p.v*dt;p.x+=Math.sin(t/1600+p.f)*.25*dpr;if(p.y>cv.height+6){p.y=-6;p.x=Math.random()*cv.width}g.globalAlpha=p.a;g.beginPath();g.arc(p.x,p.y,p.r,0,6.283);g.fillStyle="#fff";g.fill()}requestAnimationFrame(quadro)}medir();window.addEventListener("resize",medir);if(reduz){vis=true;quadro(0);vis=false;return}if("IntersectionObserver"in window)new IntersectionObserver(function(e){var v=e[0].isIntersecting;if(v&&!vis){vis=true;ult=0;requestAnimationFrame(quadro)}vis=v}).observe(cv.parentNode);else{vis=true;requestAnimationFrame(quadro)}})})();</script>
 </body>
