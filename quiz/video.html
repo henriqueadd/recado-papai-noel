@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Recado do Papai Noel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fredoka:wght@500;700&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#0b1530}
+body{font-family:Fredoka,system-ui,sans-serif;color:#1d2340;background:#fff8ee;max-width:480px;margin:0 auto;line-height:1.45;min-height:100dvh}
+.topo{background:radial-gradient(circle at 50% 0,#1d3a7a,#0b1530 75%);color:#fff;padding:22px 18px 26px;text-align:center}
+.topo h1{font-family:'Mountains of Christmas',serif;font-size:34px;line-height:1.05;color:#ffe9a8;margin-bottom:8px}
+.topo .sub{opacity:.9;font-size:16px;margin-bottom:16px}
+.palco{position:relative;width:78%;margin:0 auto;aspect-ratio:9/16;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #0008;background:#0b1530}
+canvas{width:100%;height:100%;display:block}
+.capa{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 50% 40%,#1d3a7a,#0b1530 70%);text-align:center;padding:24px}
+.capa p{color:#fff;opacity:.9;font-size:16px}
+.play{width:86px;height:86px;border-radius:50%;border:0;background:#d62f3b;color:#fff;font-size:34px;cursor:pointer;box-shadow:0 0 0 8px #d62f3b44;animation:pulsa 1.6s infinite}
+@keyframes pulsa{50%{box-shadow:0 0 0 16px #d62f3b22}}
+.rodape{padding:22px 20px 34px}
+.acoes{display:flex;flex-direction:column;gap:12px}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;background:#1fa55b;color:#fff;font:700 19px Fredoka,sans-serif;padding:17px;border-radius:14px;box-shadow:0 6px 0 #147a42;cursor:pointer}
+.btn.sec{background:#fff;color:#1d2340;border:2px solid #f0dfc4;box-shadow:none;font-size:17px;padding:14px}
+.msg{font-size:14px;opacity:.75;text-align:center;margin-top:12px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header class="topo">
+  <h1 id="capaTitulo">Um recado do Papai Noel</h1>
+  <p class="sub">Aumente o volume e aperte o play 🔊</p>
+  <div class="palco">
+    <canvas id="cv" width="720" height="1280"></canvas>
+    <div class="capa" id="capa">
+      <button class="play" id="btnPlay" aria-label="Assistir">▶</button>
+      <p id="capaSub">Assistir ao recado</p>
+    </div>
+  </div>
+</header>
+<div class="rodape">
+  <div class="acoes" id="acoes"></div>
+  <p class="msg" id="msg"></p>
+</div>
+
+<script>
+// ===== Pedido (por enquanto via URL; depois vem do banco) =====
+const q = new URLSearchParams(location.search);
+const pedido = {
+  nome: (q.get('n') || '').trim(),
+  idade: parseInt(q.get('i') || '0', 10),
+  conquistas: (q.get('c') || '').split(',').filter(Boolean).slice(0, 3),
+  remetente: q.get('r') || '',
+  presente: (q.get('p') || '').trim(),
+  combinado: q.get('k') || '',
+  foto: q.get('f') || sessionStorage.getItem('foto') || localStorage.getItem('foto') || '',
+  previa: q.get('prev') === '1',
+};
+const M = 'media/';
+const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+let OP = null, NOMES = [];
+const cv = document.getElementById('cv'), g = cv.getContext('2d');
+const W = 720, H = 1280;
+
+// ===== Papai Noel em vídeo (cenas geradas no Google Flow) =====
+let clipAtual = null;
+function fundoNoel(k, t, escuro) {
+  const s = SEG_ATUAL;
+  if (s && s.v) desenhaVideo(clipe(s.v), escuro);
+  else desenhaVideo(PARADO, escuro == null ? .35 : Math.max(escuro, .35));
+}
+let SEG_ATUAL = null;
+// Selo do produto no topo
+function selo() {
+  g.save(); g.shadowColor = '#0008'; g.shadowBlur = 16;
+  g.fillStyle = '#b3121f'; roundRect(W / 2 - 190, 54, 380, 66, 33); g.fill();
+  g.shadowBlur = 0; g.strokeStyle = '#ffd34d'; g.lineWidth = 4; roundRect(W / 2 - 190, 54, 380, 66, 33); g.stroke();
+  g.restore();
+  texto('🎅 Recado do Papai Noel', W / 2, 88, 34, '"Mountains of Christmas"', '#fff3c4');
+}
+// Legenda grande, em maiúsculas, trocando de pedaço conforme a fala anda
+let FALAS = {};
+// ===== Legenda sincronizada com a voz =====
+// Acha os trechos com voz no áudio e distribui as palavras por eles (peso = tamanho da palavra)
+function tempoPalavras(buf, txt) {
+  const d = buf.getChannelData(0), sr = buf.sampleRate, passo = Math.round(sr * .02);
+  const en = [];
+  for (let i = 0; i < d.length; i += passo) { let s = 0; for (let j = i; j < Math.min(i + passo, d.length); j++) s += d[j] * d[j]; en.push(Math.sqrt(s / passo)); }
+  const ord = en.slice().sort((x, y) => x - y), pico = ord[Math.floor(ord.length * .95)] || 1;
+  const lim = Math.max(pico * .12, 0.004);
+  const voz = en.map(e => e > lim);
+  // fecha buracos curtos (< 160 ms) para não picotar a fala
+  for (let i = 0; i < voz.length; i++) if (!voz[i]) { let j = i; while (j < voz.length && !voz[j]) j++; if (j - i < 8 && i > 0 && j < voz.length) for (let k = i; k < j; k++) voz[k] = true; i = j; }
+  const quadros = []; voz.forEach((v, i) => { if (v) quadros.push(i * .02); });
+  const ps = txt.split(/\s+/).filter(Boolean);
+  if (!quadros.length) return ps.map((w, i) => ({ w, t: i * .3, f: i * .3 + .3 }));
+  const peso = ps.map(w => w.replace(/[^\p{L}\p{N}]/gu, '').length + 1 + (/[.!?,:]$/.test(w) ? 2 : 0));
+  const tot = peso.reduce((x, y) => x + y, 0); let acc = 0;
+  return ps.map((w, i) => { const ini = quadros[Math.min(quadros.length - 1, Math.floor(acc / tot * quadros.length))]; acc += peso[i];
+    const fim = quadros[Math.min(quadros.length - 1, Math.floor(acc / tot * quadros.length) - 1)] + .02; return { w, t: ini, f: Math.max(fim, ini + .12) }; });
+}
+// junta as palavras em blocos curtos (até 3 palavras, quebra em pontuação)
+function blocos(pal) {
+  const out = []; let cur = [];
+  pal.forEach((p, i) => { cur.push(p); const fimFrase = /[.!?]$/.test(p.w); if (cur.length >= 3 || fimFrase || i === pal.length - 1) { out.push(cur); cur = []; } });
+  return out;
+}
+function legenda(s, lt) {
+  if (!s.blocos || !s.blocos.length) return;
+  let bi = -1;
+  for (let i = 0; i < s.blocos.length; i++) if (lt >= s.blocos[i][0].t - .05) bi = i;
+  if (bi < 0) return;
+  const bl = s.blocos[bi], fimBl = bl[bl.length - 1].f;
+  const prox = s.blocos[bi + 1];
+  if (lt > fimBl + .5 && (!prox || lt < prox[0].t - .05)) return; // pausa: some a legenda
+  const ent = Math.min(1, (lt - bl[0].t + .05) / .12);
+  const esc = .85 + .15 * ease(ent);
+  const fonte = '700 60px Fredoka';
+  g.save(); g.font = fonte; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round';
+  const palavras = bl.map(p => p.w.toUpperCase());
+  const esp = g.measureText(' ').width, larg = palavras.map(w => g.measureText(w).width);
+  // quebra em linhas que caibam em 600px
+  const linhas = [[]]; let lw = 0;
+  palavras.forEach((w, i) => { if (lw && lw + esp + larg[i] > 600) { linhas.push([]); lw = 0; } linhas[linhas.length - 1].push(i); lw += (lw ? esp : 0) + larg[i]; });
+  const y0 = 1040 - (linhas.length - 1) * 36;
+  g.translate(W / 2, y0); g.scale(esc, esc); g.globalAlpha = ent;
+  linhas.forEach((ln, li) => {
+    const tw = ln.reduce((x, i, k) => x + larg[i] + (k ? esp : 0), 0); let x = -tw / 2; const y = li * 72;
+    ln.forEach(i => {
+      const ativa = lt >= bl[i].t - .03, w = palavras[i];
+      g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 14; g.shadowOffsetY = 4;
+      g.lineWidth = 10; g.strokeStyle = '#1a0507'; g.strokeText(w, x, y);
+      g.shadowColor = 'transparent';
+      g.fillStyle = ativa ? (lt < bl[i].f + .05 ? '#ffd54a' : '#ffffff') : 'rgba(255,255,255,.55)';
+      g.fillText(w, x, y); x += larg[i] + esp;
+    });
+  });
+  g.restore();
+}
+// Cartão dourado (Livro Mágico, conquistas, presente...)
+function cartao(y, h, a) {
+  g.save(); g.globalAlpha = a; g.shadowColor = '#000a'; g.shadowBlur = 40;
+  const gr = g.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+  gr.addColorStop(0, '#1d3a7aee'); gr.addColorStop(1, '#0b1530ee');
+  g.fillStyle = gr; roundRect(70, y - h / 2, W - 140, h, 34); g.fill();
+  g.shadowBlur = 0; g.strokeStyle = '#ffd34d'; g.lineWidth = 6; roundRect(84, y - h / 2 + 14, W - 168, h - 28, 26); g.stroke();
+  g.restore();
+}
+
+// ===== Monta a sequência: clipes do Muse (voz e boca do próprio vídeo) + falas personalizadas =====
+const LEG = {
+  ola: 'Ho, ho, ho! Olá, olá! Que alegria te ver!',
+  cartinha: 'Aqui é o Papai Noel, direto do Polo Norte. Eu acabei de receber uma cartinha muito especial sobre você, e vim correndo te contar!',
+  duendes: 'Ih, os duendes estão me chamando! Mas ainda tem muita coisa nessa cartinha pra eu te contar. Já já eu volto!',
+  abraco: 'E na cartinha tinha um pedido: mandar um abraço bem apertado pra você. Então toma aqui o meu abraço!',
+  certificado: 'Por ter sido uma criança tão boazinha este ano, eu preparei um certificado de bom comportamento só seu!',
+  despedida: 'Agora eu preciso voltar pra oficina, as renas estão me chamando. Feliz Natal! Ho, ho, ho!',
+};
+let LEGJ = {}; // legenda exata (transcrita) de cada clipe do Muse
+const NOMES_MUSE = ['davi', 'maria', 'lucas']; // aberturas do Muse com o nome falado (media/muse/nomes/)
+function monta() {
+  const s = [];
+  const pn = slug((pedido.nome || '').split(' ')[0]);
+  if (NOMES_MUSE.includes(pn)) s.push({ v: 'nomes/' + pn, cena: 'nome', leg: 'Ho, ho, ho! Olá, ' + cap(pn) + '! Que alegria te ver!' });
+  else s.push({ v: 'ola', cena: 'nome' });
+  s.push({ v: 'cartinha', cena: 'cartinha' });
+  if (pedido.previa) { s.push({ v: 'duendes', cena: 'previa' }); return s; }
+  if (pedido.idade >= 1 && pedido.idade <= 12) s.push({ a: 'voz/idade_' + pedido.idade, cena: 'idade' });
+  if (pedido.conquistas.length) {
+    s.push({ a: 'voz/conquistas_intro', cena: 'conquistas', k: 0 });
+    pedido.conquistas.forEach((c, i) => s.push({ a: 'voz/conquista_' + c, cena: 'conquistas', k: i + 1 }));
+    s.push({ a: 'voz/conquistas_fim', cena: 'festa' });
+  }
+  if (pedido.remetente) s.push({ a: 'voz/remetente_' + pedido.remetente, cena: 'remetente' });
+  s.push({ v: 'abraco', cena: 'abraco' });
+  s.push({ a: 'voz/presente', cena: 'presente' });
+  if (pedido.combinado) {
+    s.push({ a: 'voz/combinado_intro', cena: 'combinado', k: 0 });
+    s.push({ a: 'voz/combinado_' + pedido.combinado, cena: 'combinado', k: 1 });
+    s.push({ a: 'voz/combinado_fim', cena: 'combinado', k: 2 });
+  }
+  s.push({ v: 'certificado', cena: 'certificado' });
+  s.push({ v: 'despedida', cena: 'despedida' });
+  return s;
+}
+
+// ===== Áudio e clipes =====
+let AC, MASTER, segs = [], total = 0, t0 = 0, tocando = false, destino = null;
+const CLIPE = {};
+function clipe(k) {
+  if (CLIPE[k]) return CLIPE[k];
+  const v = document.createElement('video');
+  v.src = M + 'muse/' + k + '.mp4'; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+  CLIPE[k] = v; return v;
+}
+// quadro parado do Papai Noel (fundo das partes personalizadas)
+const PARADO = document.createElement('video');
+PARADO.src = M + 'muse/certificado.mp4'; PARADO.muted = true; PARADO.preload = 'auto'; PARADO.playsInline = true;
+async function carrega() {
+  try { LEGJ = await fetch(M + 'muse/legendas.json?v=' + Date.now()).then(r => r.json()); } catch (e) { LEGJ = {}; }
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  MASTER = AC.createGain(); MASTER.connect(AC.destination);
+  segs = monta();
+  await Promise.all(segs.map(async s => {
+    if (s.v) {
+      const v = clipe(s.v);
+      if (v.readyState < 1) await new Promise(r => { v.onloadedmetadata = r; v.onerror = r; });
+      if (!v._ligado) { AC.createMediaElementSource(v).connect(MASTER); v._ligado = true; }
+      s.dur = v.duration || 8;
+    } else {
+      const b = await fetch(M + s.a + '.mp3?v=noel2').then(r => r.arrayBuffer());
+      s.buf = await AC.decodeAudioData(b); s.dur = s.buf.duration;
+    }
+  }));
+  await Promise.all(segs.map(async s => {
+    const txt = s.leg != null ? s.leg : s.v ? LEG[s.v] : (FALAS[s.a.replace(/^voz\//, '')] || '');
+    if (!txt) return;
+    if (s.v && LEGJ[s.v] && LEGJ[s.v].length) { s.blocos = blocos(LEGJ[s.v]); return; }
+    let buf = s.buf;
+    if (!buf && s.v) { try { buf = await fetch(M + 'muse/' + s.v + '.mp4').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)); } catch (e) {} }
+    s.blocos = buf ? blocos(tempoPalavras(buf, txt)) : [];
+  }));
+  let t = 0.4;
+  segs.forEach(s => { s.ini = t; t += s.dur + (s.v ? 0.1 : 0.35); });
+  total = t + 0.8;
+}
+function toca(gravar) {
+  if (gravar) { destino = AC.createMediaStreamDestination(); MASTER.connect(destino); }
+  t0 = AC.currentTime + 0.05;
+  segs.forEach(s => {
+    s.comecou = false;
+    if (s.buf) { const src = AC.createBufferSource(); src.buffer = s.buf; src.connect(MASTER); src.start(t0 + s.ini); }
+    if (s.v) { const v = clipe(s.v); v.pause(); v.currentTime = 0; }
+  });
+  tocando = true;
+}
+function desenhaVideo(v, escuro) {
+  if (v.readyState >= 2 && v.videoWidth) {
+    const s = Math.max(W / v.videoWidth, H / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s;
+    g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+  } else { g.fillStyle = '#3a0d12'; g.fillRect(0, 0, W, H); }
+  if (escuro) { g.fillStyle = `rgba(20,6,8,${escuro})`; g.fillRect(0, 0, W, H); }
+  const gr = g.createLinearGradient(0, H * .6, 0, H);
+  gr.addColorStop(0, '#0000'); gr.addColorStop(1, '#000b');
+  g.fillStyle = gr; g.fillRect(0, H * .6, W, H * .4);
+}
+
+// ===== Foto opcional =====
+let FOTO = null;
+if (pedido.foto) { FOTO = new Image(); FOTO.crossOrigin = 'anonymous'; FOTO.src = pedido.foto; }
+
+// ===== Desenho =====
+const neve = Array.from({ length: 140 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 3.5, v: 30 + Math.random() * 70, d: Math.random() * 6 }));
+const estrelas = Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.55, r: Math.random() * 1.8 + .3, f: Math.random() * 6 }));
+const ease = x => 1 - Math.pow(1 - Math.min(Math.max(x, 0), 1), 3);
+const pop = x => { x = Math.min(Math.max(x, 0), 1); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+
+function fundo(t, tom) {
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, tom === 'quente' ? '#3a1420' : '#071230');
+  gr.addColorStop(.6, tom === 'quente' ? '#7a2a2a' : '#163a7a');
+  gr.addColorStop(1, tom === 'quente' ? '#c25a2c' : '#2b6aa8');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  if (tom !== 'quente') {
+    // aurora
+    g.save(); g.globalAlpha = .28;
+    for (let i = 0; i < 3; i++) {
+      g.beginPath(); g.moveTo(0, 260 + i * 40);
+      for (let x = 0; x <= W; x += 20) g.lineTo(x, 230 + i * 45 + Math.sin(x / 90 + t * .6 + i) * 40);
+      g.lineTo(W, 0); g.lineTo(0, 0); g.closePath();
+      g.fillStyle = ['#3dffb0', '#38c6ff', '#9b6bff'][i]; g.fill();
+    }
+    g.restore();
+    estrelas.forEach(e => { g.globalAlpha = .5 + .5 * Math.sin(t * 2 + e.f); g.fillStyle = '#fff'; g.beginPath(); g.arc(e.x, e.y, e.r, 0, 7); g.fill(); });
+    g.globalAlpha = 1;
+  }
+  // morros de neve
+  g.fillStyle = '#e8f1ff';
+  g.beginPath(); g.moveTo(0, H - 210);
+  for (let x = 0; x <= W; x += 10) g.lineTo(x, H - 210 + Math.sin(x / 140) * 30);
+  g.lineTo(W, H); g.lineTo(0, H); g.fill();
+  g.fillStyle = '#cfe0f7';
+  g.beginPath(); g.moveTo(0, H - 120);
+  for (let x = 0; x <= W; x += 10) g.lineTo(x, H - 120 + Math.cos(x / 110 + 1) * 22);
+  g.lineTo(W, H); g.lineTo(0, H); g.fill();
+  pinheiro(90, H - 200, 1.1); pinheiro(640, H - 190, 1.3); pinheiro(560, H - 170, .8);
+}
+function pinheiro(x, y, s) {
+  g.fillStyle = '#5a3a22'; g.fillRect(x - 8 * s, y - 10 * s, 16 * s, 30 * s);
+  g.fillStyle = '#1d6b45';
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x, y - (150 - i * 40) * s); g.lineTo(x - (70 - i * 12) * s, y - (40 + i * 30) * s + 30 * s); g.lineTo(x + (70 - i * 12) * s, y - (40 + i * 30) * s + 30 * s); g.fill(); }
+  g.fillStyle = '#fff'; g.globalAlpha = .7;
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(x, y - (118 - i * 40) * s + 30 * s, (30 - i * 4) * s, 6 * s, 0, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+}
+function nevando(dt) {
+  g.fillStyle = '#fff';
+  neve.forEach(f => { f.y += f.v * dt; f.x += Math.sin(f.y / 50 + f.d) * .6; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } g.globalAlpha = .85; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 7); g.fill(); });
+  g.globalAlpha = 1;
+}
+function texto(s, x, y, tam, fonte, cor, sombra, max) {
+  g.font = `${tam}px ${fonte}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (max) { while (g.measureText(s).width > max && tam > 20) { tam -= 2; g.font = `${tam}px ${fonte}`; } }
+  if (sombra) { g.shadowColor = sombra; g.shadowBlur = 24; }
+  g.fillStyle = cor; g.fillText(s, x, y); g.shadowBlur = 0;
+}
+function quebra(s, max, fonte) {
+  g.font = fonte; const ps = s.split(' '), l = []; let a = '';
+  ps.forEach(p => { const t = a ? a + ' ' + p : p; if (g.measureText(t).width > max) { l.push(a); a = p; } else a = t; });
+  if (a) l.push(a); return l;
+}
+function papel(x, y, w, h, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot || 0);
+  g.shadowColor = '#0006'; g.shadowBlur = 30; g.shadowOffsetY = 10;
+  g.fillStyle = '#fff8e6'; roundRect(-w / 2, -h / 2, w, h, 18); g.fill();
+  g.shadowColor = 'transparent';
+  g.strokeStyle = '#e9d6a8'; g.lineWidth = 2;
+  for (let ly = -h / 2 + 110; ly < h / 2 - 30; ly += 56) { g.beginPath(); g.moveTo(-w / 2 + 40, ly); g.lineTo(w / 2 - 40, ly); g.stroke(); }
+  g.strokeStyle = '#d62f3b'; g.lineWidth = 10; roundRect(-w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 12); g.stroke();
+  g.restore();
+}
+function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function foto(x, y, r) {
+  if (!FOTO || !FOTO.complete || !FOTO.naturalWidth) return;
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip();
+  const s = Math.max(2 * r / FOTO.naturalWidth, 2 * r / FOTO.naturalHeight);
+  g.drawImage(FOTO, x - FOTO.naturalWidth * s / 2, y - FOTO.naturalHeight * s / 2, FOTO.naturalWidth * s, FOTO.naturalHeight * s);
+  g.restore(); g.strokeStyle = '#ffd34d'; g.lineWidth = 10; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+}
+function presenteCaixa(x, y, s, t) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.rotate(Math.sin(t * 3) * .04);
+  g.fillStyle = '#d62f3b'; roundRect(-130, -60, 260, 200, 14); g.fill();
+  g.fillStyle = '#b8222d'; roundRect(-150, -110, 300, 70, 14); g.fill();
+  g.fillStyle = '#ffd34d'; g.fillRect(-22, -110, 44, 250);
+  g.beginPath(); g.ellipse(-50, -130, 55, 30, -.4, 0, 7); g.ellipse(50, -130, 55, 30, .4, 0, 7); g.fill();
+  g.restore();
+}
+function trenó(t, y) {
+  const x = -200 + ((t * 160) % (W + 400));
+  g.save(); g.translate(x, y + Math.sin(t * 2) * 12); g.fillStyle = '#0b1530';
+  for (let i = 0; i < 3; i++) { const rx = 120 + i * 70; g.beginPath(); g.ellipse(rx, 0, 28, 14, 0, 0, 7); g.fill(); g.fillRect(rx + 14, -24, 6, 20); g.fillRect(rx - 20, 8, 4, 18); g.fillRect(rx + 16, 8, 4, 18); }
+  g.beginPath(); g.moveTo(-60, -10); g.lineTo(60, -10); g.lineTo(70, 20); g.lineTo(-50, 20); g.closePath(); g.fill();
+  g.beginPath(); g.arc(-10, -30, 22, 0, 7); g.fill();
+  g.restore();
+}
+
+const nomeExib = () => pedido.nome ? cap(pedido.nome.split(' ')[0]) : '';
+const rotuloRem = r => OP && OP.remetentes[r] ? cap(OP.remetentes[r].replace(/^(a sua|o seu|a|o) /, '')) : '';
+
+function cena(s, lt, t, dt) {
+  const n = nomeExib();
+  const ent = ease(lt / .6);
+  switch (s.cena) {
+    case 'abertura': fundoNoel('sorri', t); nevando(dt * .6); break;
+    case 'nome': fundoNoel('fala', t); nevando(dt * .6);
+      foto(W - 120, 230, 90 * ent);
+      if (n) { const e2 = ease((lt - .8) / .5); if (e2 > 0) { g.globalAlpha = e2; cartao(860, 200, 1);
+        texto('Olá, ' + n + '!', W / 2, 860, 96 * pop((lt - .8) / .6), '"Mountains of Christmas"', '#ffe9a8', '#ffcc33', 560); g.globalAlpha = 1; } }
+      break;
+    case 'cartinha': fundoNoel('fala', t); nevando(dt * .6);
+      foto(W - 120, 230, 90); break;
+    case 'previa': fundoNoel('sorri', t); nevando(dt * .6);
+      g.fillStyle = '#b3121f'; g.fillRect(0, H - 100, W, 100);
+      texto('Continua no vídeo completo...', W / 2, H - 50, 42, 'Fredoka', '#fff'); break;
+    case 'idade': fundoNoel('livro', t, .25); nevando(dt * .6);
+      cartao(560, 660, ent);
+      g.globalAlpha = ent;
+      texto('Livro Mágico', W / 2, 300, 74, '"Mountains of Christmas"', '#ffe9a8', '#ffcc33');
+      texto('do Papai Noel', W / 2, 362, 40, 'Caveat', '#fff3c4');
+      if (FOTO && FOTO.complete && FOTO.naturalWidth) foto(W / 2, 530, 120); else texto('⭐', W / 2, 530, 150, 'serif', '#000');
+      texto(n || 'Criança especial', W / 2, 720, 88 * pop(lt / .7), '"Mountains of Christmas"', '#ffe9a8', '#ffcc33', 520);
+      texto(pedido.idade + (pedido.idade === 1 ? ' aninho' : pedido.idade <= 5 ? ' aninhos' : ' anos'), W / 2, 815, 56, 'Fredoka', '#fff');
+      g.globalAlpha = 1; break;
+    case 'conquistas': { fundoNoel('fala', t, .3); nevando(dt * .6);
+      cartao(560, 660, s.k === 0 ? ent : 1);
+      texto('Conquistas do ano', W / 2, 300, 66, '"Mountains of Christmas"', '#ffe9a8', '#ffcc33');
+      const at = segs.filter(x => x.cena === 'conquistas' && x.k > 0 && x.k <= s.k);
+      at.forEach((x, i) => {
+        const c = pedido.conquistas[x.k - 1]; const linhas = quebra('⭐ ' + cap(OP.conquistas[c] || c), 500, '600 44px Fredoka');
+        g.globalAlpha = x === s ? ease(lt / .5) : 1;
+        linhas.forEach((l, j) => texto(l, W / 2, 420 + i * 150 + j * 50, 44, 'Fredoka', '#fff'));
+        g.globalAlpha = 1;
+      }); break; }
+    case 'festa': fundoNoel('sorri', t); nevando(dt);
+      for (let i = 0; i < 60; i++) { const x = (i * 97 + t * 90 * (1 + i % 3)) % W, y = (i * 211 + t * 260) % H; g.fillStyle = ['#ffd34d', '#d62f3b', '#3dffb0', '#38c6ff'][i % 4]; g.fillRect(x, y, 14, 8); }
+      break;
+    case 'remetente': fundoNoel('fala', t, .2); nevando(dt * .6);
+      cartao(560, 300, ent);
+      g.globalAlpha = ent;
+      texto('Cartinha enviada por', W / 2, 500, 46, 'Caveat', '#fff3c4');
+      texto(rotuloRem(pedido.remetente) || 'Alguém especial', W / 2, 600, 80 * pop((lt - .8) / .6), '"Mountains of Christmas"', '#ffe9a8', '#ffcc33', 500);
+      g.globalAlpha = 1; break;
+    case 'abraco': fundoNoel('sorri', t); nevando(dt * .6);
+      texto('❤️', W / 2, 330, 150 * (1 + .08 * Math.sin(t * 6)) * ent, 'serif', '#000'); break;
+    case 'presente': fundoNoel('livro', t, .3); nevando(dt * .6);
+      cartao(560, 520, ent);
+      g.globalAlpha = ent;
+      texto('Lista do Papai Noel', W / 2, 380, 62, '"Mountains of Christmas"', '#ffe9a8', '#ffcc33');
+      if (pedido.presente) texto('🎁 ' + pedido.presente, W / 2, 520, 62 * pop((lt - .5) / .6), 'Fredoka', '#fff', null, 520);
+      texto('✅ Anotado!', W / 2, 680, 58 * pop((lt - 2) / .5), 'Fredoka', '#3dffb0');
+      g.globalAlpha = 1; break;
+    case 'combinado': { fundoNoel('fala', t, .3); nevando(dt * .6);
+      cartao(560, 520, s.k === 0 ? ent : 1);
+      texto('🤝 Combinado', W / 2, 380, 70, '"Mountains of Christmas"', '#ffe9a8', '#ffcc33');
+      if (s.k >= 1 && pedido.combinado && OP.combinados[pedido.combinado]) {
+        const ls = quebra(cap(OP.combinados[pedido.combinado]), 500, '600 50px Fredoka');
+        ls.forEach((l, j) => texto(l, W / 2, 510 + j * 60, 50, 'Fredoka', '#fff'));
+      }
+      break; }
+    case 'certificado': fundoNoel('livro', t, lt > 3 ? .45 : 0); nevando(dt * .6);
+      if (lt < 3) break;
+      papel(W / 2, 560, 600, 700, 0);
+      texto('CERTIFICADO', W / 2, 300, 62, 'Fredoka', '#d62f3b');
+      texto('de bom comportamento', W / 2, 365, 44, 'Caveat', '#7a3b1d');
+      texto(n || 'Criança especial', W / 2, 500, 96 * pop((lt - .8) / .6), '"Mountains of Christmas"', '#1d3a7a', null, 520);
+      foto(W / 2, 665, 85);
+      texto('Natal ' + new Date().getFullYear() + ' · Papai Noel', W / 2, 820, 44, 'Caveat', '#d62f3b'); break;
+    case 'despedida': fundoNoel('sorri', t); nevando(dt); break;
+  }
+  selo();
+  legenda(s, lt);
+}
+
+let ult = 0, fim = null;
+function quadro() {
+  const agora = tocando ? AC.currentTime - t0 : 0;
+  const dt = Math.min(.05, Math.max(0, agora - ult)); ult = agora;
+  let s = segs[0];
+  for (const x of segs) if (agora >= x.ini - .05) s = x;
+  if (tocando && s && s.v && !s.comecou) { s.comecou = true; const v = clipe(s.v); v.currentTime = 0; v.play().catch(() => {}); }
+  SEG_ATUAL = s;
+  if (s) cena(s, agora - s.ini, agora, dt);
+  if (tocando && agora >= total) { tocando = false; Object.values(CLIPE).forEach(v => v.pause()); if (fim) fim(); return; }
+  requestAnimationFrame(quadro);
+}
+
+// ===== Botões =====
+const acoes = document.getElementById('acoes'), msg = document.getElementById('msg');
+function botoesFinais() {
+  acoes.innerHTML = '';
+  const de = document.createElement('button'); de.className = 'btn sec'; de.textContent = '↺ Assistir de novo'; de.onclick = () => iniciar(false);
+  if (!pedido.previa) acoes.appendChild(de);
+  if (pedido.previa) {
+    const c = document.createElement('a'); c.className = 'btn'; c.textContent = 'QUERO O VÍDEO COMPLETO'; c.href = 'https://pay.cakto.com.br/32qxcof_1479640';
+    c.onclick = () => { try { localStorage.setItem('recado', location.search.replace('prev=1', 'prev=0')); const f = sessionStorage.getItem('foto'); if (f) localStorage.setItem('foto', f); } catch (e) {} };
+    acoes.appendChild(c); acoes.appendChild(de);
+    msg.textContent = 'O vídeo completo tem a idade, as conquistas, o presente e o certificado de ' + (nomeExib() || 'sua criança') + '.';
+  } else {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = '⬇ Baixar vídeo'; b.onclick = baixar; acoes.appendChild(b);
+    const c = document.createElement('button'); c.className = 'btn sec'; c.textContent = '🖨 Baixar certificado'; c.onclick = certificado; acoes.appendChild(c);
+  }
+}
+async function iniciar(gravar) {
+  document.getElementById('capa').classList.add('hide');
+  if (AC.state === 'suspended') await AC.resume();
+  clipAtual = null;
+  ult = 0; toca(gravar); requestAnimationFrame(quadro);
+  return new Promise(r => fim = r);
+}
+async function baixar() {
+  const tipo = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!tipo) { msg.textContent = 'Seu navegador não permite baixar o vídeo. Tente pelo Chrome.'; return; }
+  acoes.innerHTML = ''; msg.textContent = 'Gerando o seu vídeo… deixe esta tela aberta até o fim (leva o tempo do vídeo).';
+  const partes = [];
+  document.getElementById('capa').classList.add('hide');
+  if (AC.state === 'suspended') await AC.resume();
+  clipAtual = null;
+  ult = 0; toca(true);
+  const st = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...destino.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(st, { mimeType: tipo, videoBitsPerSecond: 4e6 });
+  rec.ondataavailable = e => e.data.size && partes.push(e.data);
+  const parou = new Promise(r => rec.onstop = r);
+  rec.start(1000); requestAnimationFrame(quadro);
+  await new Promise(r => fim = r);
+  rec.stop(); await parou;
+  const blob = new Blob(partes, { type: tipo.split(';')[0] });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'recado-papai-noel-' + (slug(pedido.nome) || 'video') + (tipo.includes('mp4') ? '.mp4' : '.webm');
+  a.click(); msg.textContent = 'Pronto! O vídeo foi salvo no seu aparelho.'; botoesFinais();
+}
+
+
+// ===== Certificado para imprimir (A4, 150 dpi) =====
+function certificado() {
+  const c = document.createElement('canvas'); c.width = 1240; c.height = 1754; const x = c.getContext('2d');
+  const n = nomeExib() || 'Criança especial', ano = new Date().getFullYear();
+  x.fillStyle = '#fff8e6'; x.fillRect(0, 0, 1240, 1754);
+  x.strokeStyle = '#d62f3b'; x.lineWidth = 28; x.strokeRect(50, 50, 1140, 1654);
+  x.strokeStyle = '#1d6b45'; x.lineWidth = 8; x.strokeRect(100, 100, 1040, 1554);
+  const t = (s, y, tam, f, cor) => { x.font = `${tam}px ${f}`; x.textAlign = 'center'; x.fillStyle = cor; let k = tam; while (x.measureText(s).width > 940 && k > 30) { k -= 4; x.font = `${k}px ${f}`; } x.fillText(s, 620, y); };
+  t('🎄', 300, 150, 'serif', '#000');
+  t('CERTIFICADO', 470, 120, 'Fredoka', '#d62f3b');
+  t('de bom comportamento', 560, 72, 'Caveat', '#7a3b1d');
+  t('O Papai Noel certifica que', 720, 56, 'Fredoka', '#1d2340');
+  t(n, 880, 150, '"Mountains of Christmas"', '#1d3a7a');
+  if (FOTO && FOTO.complete && FOTO.naturalWidth) {
+    x.save(); x.beginPath(); x.arc(620, 1120, 150, 0, 7); x.clip();
+    const s = Math.max(300 / FOTO.naturalWidth, 300 / FOTO.naturalHeight);
+    x.drawImage(FOTO, 620 - FOTO.naturalWidth * s / 2, 1120 - FOTO.naturalHeight * s / 2, FOTO.naturalWidth * s, FOTO.naturalHeight * s); x.restore();
+    x.strokeStyle = '#ffd34d'; x.lineWidth = 12; x.beginPath(); x.arc(620, 1120, 150, 0, 7); x.stroke();
+  } else t('⭐', 1150, 200, 'serif', '#000');
+  t('foi uma criança muito especial no Natal de ' + ano + '.', 1380, 50, 'Fredoka', '#1d2340');
+  x.strokeStyle = '#7a3b1d'; x.lineWidth = 3; x.beginPath(); x.moveTo(420, 1530); x.lineTo(820, 1530); x.stroke();
+  t('Papai Noel', 1510, 80, 'Caveat', '#d62f3b');
+  t('Polo Norte', 1580, 40, 'Fredoka', '#7a3b1d');
+  c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'certificado-' + (slug(n) || 'crianca') + '.png'; a.click(); }, 'image/png');
+}
+
+(async () => {
+  [OP, NOMES, FALAS] = await Promise.all([fetch(M + 'opcoes.json').then(r => r.json()), fetch(M + 'nomes.json').then(r => r.json()), fetch(M + 'falas.json').then(r => r.json())]);
+  await document.fonts.load('80px "Mountains of Christmas"'); await document.fonts.load('50px Caveat'); await document.fonts.load('50px Fredoka');
+  if (pedido.nome) document.getElementById('capaTitulo').textContent = 'Um recado do Papai Noel para ' + nomeExib();
+  await carrega();
+  await Promise.all(Object.values(CLIPE).concat([PARADO]).map(v => v.readyState >= 3 ? 0 : new Promise(r => { v.oncanplaythrough = r; v.onerror = r; setTimeout(r, 15000); })));
+  cena(segs[0], 0, 0, 0);
+  document.getElementById('btnPlay').onclick = async () => { await iniciar(false); botoesFinais(); };
+})();
+</script>
+</body>
+</html>

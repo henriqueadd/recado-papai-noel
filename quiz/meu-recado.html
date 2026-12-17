@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seu Recado do Papai Noel</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1530;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:24px}a{display:inline-block;margin-top:18px;background:#d62f3b;color:#fff;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:700}</style></head>
+<body><div id="m"><h1>🎅 Abrindo o seu recado...</h1></div>
+<script>
+const r = localStorage.getItem('recado');
+if (r) location.replace('video.html' + r);
+else document.getElementById('m').innerHTML = '<h1>🎅 Pagamento recebido!</h1><p>Não encontramos o recado neste aparelho. Abra este link no mesmo celular em que você montou o recado, ou monte de novo abaixo (é rapidinho).</p><a href="quiz.html">Montar o recado</a>';
+</script></body></html>
