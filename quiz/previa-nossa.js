@@ -7,7 +7,8 @@
   function criar(palco, op) {
     var nome = String((op.crianca && op.crianca.nome) || '').trim().split(/\s+/)[0] || '';
     var s = slug(nome);
-    var cenas = [NOMES.indexOf(s) >= 0 ? 'nomes/' + s : 'ola', 'cartinha', 'duendes'];
+    var cenas = ['previa-' + (NOMES.indexOf(s) >= 0 ? s : 'ola')];
+    var chave = NOMES.indexOf(s) >= 0 ? s : 'ola';
 
     palco.querySelectorAll('canvas,video.pv').forEach(function (e) { e.remove(); });
     var v = document.createElement('video');
@@ -33,7 +34,7 @@
       }
       return '';
     }
-    function tick() { var ws = LEG[cenas[i]] || []; leg.innerHTML = bloco(ws, v.currentTime); raf = requestAnimationFrame(tick); }
+    function tick() { var ws = LEG[chave] || []; leg.innerHTML = bloco(ws, v.currentTime); raf = requestAnimationFrame(tick); }
     function toca(n) {
       i = n; v.src = M + cenas[n] + '.mp4';
       v.play().catch(function () {});
@@ -43,7 +44,7 @@
       else { cancelAnimationFrame(raf); leg.innerHTML = ''; if (op.aoFimPrevia) op.aoFimPrevia(); }
     };
     v.src = M + cenas[0] + '.mp4';
-    return fetch(M + 'legendas.json').then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (j) {
+    return fetch(M + 'previa-legendas.json').then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (j) {
       LEG = j || {};
       return { tocar: function () { cancelAnimationFrame(raf); tick(); toca(0); }, parar: function () { v.pause(); } };
     });
